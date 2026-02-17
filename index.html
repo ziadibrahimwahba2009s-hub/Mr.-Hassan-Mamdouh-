@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>أستاذ حسن ممدوح</title>
+<style>
+body{
+  font-family: Arial;
+  text-align:center;
+  background: linear-gradient(-45deg,#1d3557,#457b9d,#1d3557,#0f2027);
+  background-size:400% 400%;
+  animation:bg 6s infinite linear;
+  color:white;
+  margin:0;
+  padding:0;
+}
+@keyframes bg{
+0%{background-position:0% 50%}
+100%{background-position:100% 50%}
+}
+h1{margin-top:20px}
+.card{
+  background:rgba(0,0,0,0.7);
+  margin:20px auto;
+  padding:20px;
+  width:90%;
+  max-width:400px;
+  border-radius:15px;
+}
+input, select{
+  width:90%;
+  padding:10px;
+  margin:5px;
+  border-radius:10px;
+  border:none;
+}
+button{
+  padding:10px 20px;
+  margin:5px;
+  border:none;
+  border-radius:10px;
+  background:#e63946;
+  color:white;
+  cursor:pointer;
+}
+button:hover{opacity:.8}
+.link{
+  color:#ffd166;
+  cursor:pointer;
+  margin-top:10px;
+  display:block;
+}
+</style>
+</head>
+<body>
+
+<h1>أستاذ حسن ممدوح</h1>
+<h3>أستاذ أوائل الجمهورية</h3>
+
+<!-- تسجيل البيانات -->
+<div class="card" id="registerCard">
+<h3>تسجيل البيانات</h3>
+<input type="text" id="name" placeholder="اسم الطالب">
+<input type="text" id="phone" placeholder="رقم هاتف الطالب">
+<input type="text" id="parentPhone" placeholder="رقم ولي الأمر">
+<input type="text" id="code" placeholder="الكود">
+<input type="password" id="password" placeholder="الباسورد">
+<input type="text" id="center" placeholder="السنتر">
+<select id="grade">
+  <option value="">اختر الصف/المرحلة</option>
+  <option value="الصف الأول الثانوي">الصف الأول الثانوي</option>
+  <option value="الصف الثاني الثانوي علمي">الصف الثاني الثانوي علمي</option>
+  <option value="الصف الثاني الثانوي أدبي">الصف الثاني الثانوي أدبي</option>
+  <option value="الصف الثالث الثانوي علمي رياضة">الصف الثالث الثانوي علمي رياضة</option>
+  <option value="الصف الثالث الثانوي أدبي">الصف الثالث الثانوي أدبي</option>
+</select>
+<button onclick="register()">عملية التسجيل</button>
+</div>
+
+<!-- تسجيل دخول -->
+<div class="card" id="loginCard">
+<h3>تسجيل الدخول</h3>
+<input type="text" id="loginPhone" placeholder="رقم الهاتف">
+<input type="password" id="loginPassword" placeholder="الباسورد">
+<button onclick="login()">تسجيل الدخول</button>
+<hr>
+<button style="background:#34a853" onclick="sendOTP()">تسجيل دخول بـ OTP</button>
+<div id="otpSection" style="display:none;">
+<input type="text" id="otpInput" placeholder="ادخل كود التحقق">
+<p>الوقت المتبقي: <span id="otpTimer">60</span> ثانية</p>
+<button onclick="verifyOTP()">تأكيد الكود</button>
+</div>
+<div class="link" onclick="forgotPassword()">هل نسيت كلمة السر؟</div>
+</div>
+
+<!-- Dashboard -->
+<div id="dashboard" class="card" style="display:none;"></div>
+
+<!-- لوحة المدرس لإضافة امتحان -->
+<div class="card" id="teacherCard">
+<h3>إضافة امتحان للطالب</h3>
+<input type="text" id="examName" placeholder="اسم الامتحان">
+<input type="number" id="examScore" placeholder="الدرجة المحصل عليها">
+<input type="number" id="examTotal" placeholder="المجموع الكلي">
+<input type="text" id="examPhone" placeholder="رقم الطالب لإضافة الامتحان">
+<button onclick="addExam()">إضافة الامتحان</button>
+</div>
+
+<script>
+let generatedOTP=null;
+let otpPhone=null;
+let otpTimer=null;
+let timeLeft=60;
+let resendBlocked=false;
+let otpAttempts=0;
+
+// تسجيل الطالب
+function register(){
+  let student={
+    name: name.value,
+    phone: phone.value,
+    parentPhone: parentPhone.value,
+    code: code.value,
+    password: password.value,
+    center: center.value,
+    grade: grade.value,
+    attendance: [],
+    exams: []
+  };
+  if(!student.name || !student.phone || !student.parentPhone || !student.code || !student.password || !student.center || !student.grade){
+    return alert("اكمل كل البيانات");
+  }
+  let students=JSON.parse(localStorage.getItem("students"))||[];
+  students.push(student);
+  localStorage.setItem("students",JSON.stringify(students));
+  alert("تم التسجيل بنجاح ✅");
+}
+
+// تسجيل الدخول
+function login(){
+  let students=JSON.parse(localStorage.getItem("students"))||[];
+  let student=students.find(s=>s.phone===loginPhone.value && s.password===loginPassword.value);
+  if(student){
+    otpPhone=student.phone;
+    showDashboard();
+  } else {
+    alert("بيانات غير صحيحة ❌");
+  }
+}
+
+// OTP
+function sendOTP(){
+  if(resendBlocked) return alert("انتظر 30 ثانية ⏳");
+  let phone=loginPhone.value;
+  let students=JSON.parse(localStorage.getItem("students"))||[];
+  let student=students.find(s=>s.phone===phone);
+  if(!student) return alert("الرقم غير مسجل");
+  generatedOTP=Math.floor(1000+Math.random()*9000);
+  otpPhone=phone;
+  timeLeft=60;
+  let msg=`مرحباً ${student.name}\nكود التحقق الخاص بك هو:\n${generatedOTP}\nصالح لمدة 60 ثانية`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`,"_blank");
+  document.getElementById("otpSection").style.display="block";
+  startCountdown();
+  resendBlocked=true;
+  setTimeout(()=>{resendBlocked=false},30000);
+}
+
+function startCountdown(){
+  document.getElementById("otpTimer").innerText="60";
+  otpTimer=setInterval(()=>{
+    timeLeft--;
+    document.getElementById("otpTimer").innerText=timeLeft;
+    if(timeLeft<=0){
+      clearInterval(otpTimer);
+      generatedOTP=null;
+      alert("انتهت صلاحية الكود ⛔");
+    }
+  },1000);
+}
+
+function verifyOTP(){
+  if(!generatedOTP) return alert("الكود منتهي ❌");
+  if(otpInput.value==generatedOTP){
+    clearInterval(otpTimer);
+    generatedOTP=null;
+    otpAttempts=0;
+    showDashboard();
+  } else {
+    otpAttempts++;
+    if(otpAttempts>=3){
+      generatedOTP=null;
+      clearInterval(otpTimer);
+      alert("تم تجاوز عدد المحاولات ⛔");
+    } else {
+      alert("كود غير صحيح ❌");
+    }
+  }
+}
+
+function forgotPassword(){
+  let phone=loginPhone.value;
+  let students=JSON.parse(localStorage.getItem("students"))||[];
+  let student=students.find(s=>s.phone===phone);
+  if(!student) return alert("اكتب رقمك الأول");
+  let msg=`مرحباً ${student.name}\nالباسورد الخاص بك هو:\n${student.password}`;
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(msg)}`,"_blank");
+}
+
+// Dashboard
+function showDashboard(){
+  document.getElementById("registerCard").style.display="none";
+  document.getElementById("loginCard").style.display="none";
+
+  let students=JSON.parse(localStorage.getItem("students"))||[];
+  let student=students.find(s=>s.phone===otpPhone);
+
+  dashboard.style.display="block";
+  dashboard.innerHTML=`
+    <h2>مرحبا بك في موقع أستاذ حسن ممدوح - أستاذ أوائل الجمهورية 👋</h2>
+    <p><strong>الاسم:</strong> ${student.name}</p>
+    <p><strong>الكود:</strong> ${student.code}</p>
+    <p><strong>السنتر:</strong> ${student.center}</p>
+    <p><strong>الصف/المرحلة:</strong> ${student.grade}</p>
+
+    <div style="margin-top:10px;">
+      <button onclick="markAttendance('حاضر')">✅ حضر</button>
+      <button onclick="markAttendance('غائب')">❌ غائب</button>
+    </div>
+
+    <div style="margin-top:10px;">
+      <button onclick="showExams()">📄 الامتحانات</button>
+    </div>
+
+    <div id="attendanceTimes" style="margin-top:10px;"></div>
+    <button onclick="logout()">تسجيل خروج</button>
+  `;
+
+  updateAttendanceTimes();
+}
+
+function markAttendance(status){
+  let time = new Date();
+  let hours = time.getHours();
+  let minutes = time.getMinutes();
+  let students = JSON.parse(localStorage.getItem("students"))||[];
+  let student = students.find(s=>s.phone===otpPhone);
+  if(!student.attendance) student.attendance=[];
+  student.attendance.push({status: status, hour: hours, minute: minutes});
+  localStorage.setItem("students",JSON.stringify(students));
+  updateAttendanceTimes();
+  alert(`الطالب ${status === 'حاضر' ? 'حاضر اليوم ✅' : 'غائب اليوم ❌'} - الساعة ${hours}:${minutes}`);
+}
+
+function updateAttendanceTimes(){
+  let students = JSON.parse(localStorage.getItem("students"))||[];
+  let student = students.find(s=>s.phone===otpPhone);
+  if(!student.attendance) return;
+
+  let html="<h4>سجل الحضور / الغياب:</h4>";
+  student.attendance.forEach((att,index)=>{
+    html+=`<p>${index+1}. ${att.status} - الساعة: ${att.hour}:${att.minute}</p>`;
+  });
+
+  if(student.exams.length>0){
+    html+="<h4>الامتحانات:</h4>";
+    student.exams.forEach((ex,i)=>{
+      html+=`<p>${i+1}. ${ex.name} - ${ex.score||0}/${ex.total||0}</p>`;
+    });
+  }
+
+  document.getElementById("attendanceTimes").innerHTML=html;
+}
+
+function addExam(){
+  let name=document.getElementById("examName").value;
+  let score=document.getElementById("examScore").value;
+  let total=document.getElementById("examTotal").value;
+  let phone=document.getElementById("examPhone").value;
+  if(!name || !score || !total || !phone) return alert("اكمل كل البيانات");
+  let students = JSON.parse(localStorage.getItem("students"))||[];
+  let student = students.find(s=>s.phone===phone);
+  if(!student) return alert("الرقم غير مسجل");
+  student.exams.push({name:name,score:score,total:total});
+  localStorage.setItem("students",JSON.stringify(students));
+  alert("تم إضافة الامتحان ✅");
+  document.getElementById("examName").value="";
+  document.getElementById("examScore").value="";
+  document.getElementById("examTotal").value="";
+  document.getElementById("examPhone").value="";
+}
+
+function logout(){
+  location.reload();
+}
+</script>
+</body>
+</html>
